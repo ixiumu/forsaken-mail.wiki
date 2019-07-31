@@ -74,24 +74,74 @@ sudo setcap 'cap_net_bind_service=+ep' `which node`
 
 方案2：
 
-使用`iptables`进行端口转发，使 Forsaken Mail 监听`3025`端口，然后转发`25`端口到`3025`
+使用`iptables`进行端口转发，修改配置文件使 Forsaken Mail 监听`3025`端口，然后转发`25`端口到`3025`
 
 ```
-
-```
-
-```
-# 启动 Forsaken Mail
-nohup /usr/local/src/forsaken-mail/bin/www &
-
 # 关闭 Forsaken Mail
 ps -ef|grep forsaken-mail|grep -v grep|cut -c 9-15|xargs kill -9
+
+# 编辑配置文件 修改 25 端口为 3025
+vi /usr/local/src/forsaken-mail/config-default.json
+
+# 后台启动 Forsaken Mail
+nohup chroot --userspec=nobody / /usr/local/src/forsaken-mail/bin/www &
+
+# 添加转发规则
+
 ```
 
-### 3、开机启动
+现在可以通过转发的形式正常收到邮件了。
+
+
+### 3、开机启动 (Debian)
+
+使用 `start-stop-daemon` 优雅控制 Forsaken Mail
 
 ```
+# 启动脚本
+echo '#!/bin/sh
+### BEGIN INIT INFO
+# Provides:          forsaken-mail
+# Required-Start:    $network $local_fs $remote_fs
+# Required-Stop:     $remote_fs
+# Default-Start:     2 3 4 5
+# Default-Stop:      0 1 6
+# Short-Description: Stop/start Forsaken Mail
+# Description:       Run Forsaken Mail service
+### END INIT INFO
 
+PATH=/sbin:/usr/sbin:/bin:/usr/bin
+NAME=forsaken-mail
+PIDFILE=/var/run/$NAME.pid
+
+case "$1" in
+    start)
+        echo "Starting $NAME..."
+        start-stop-daemon --start --quiet --pidfile $PIDFILE --make-pidfile --chuid nobody:nogroup --background --exec /usr/bin/node -- \
+        /usr/local/src/forsaken-mail/bin/www \
+        || return 2
+        ;;
+    stop)
+        echo "Stopping $NAME..."
+        start-stop-daemon --stop --quiet --retry=TERM/30/KILL/5 --pidfile $PIDFILE
+        ;;
+    *)
+        echo "Usage: /etc/init.d/forsaken-mail {start|stop}" >&2
+        exit 1
+        ;;
+esac
+
+exit 0' > /etc/init.d/forsaken-mail
+# 执行权限
+chmod +x /etc/init.d/forsaken-mail
+# 刷新服务
+systemctl daemon-reload
+# 启动服务
+service forsaken-mail start
+# 开机启动
+update-rc.d forsaken-mail defaults
+# 停止服务
+service forsaken-mail stop
 ```
 
 ## Docker安装
