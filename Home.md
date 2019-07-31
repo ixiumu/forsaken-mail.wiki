@@ -86,8 +86,16 @@ vi /usr/local/src/forsaken-mail/config-default.json
 # 后台启动 Forsaken Mail
 nohup chroot --userspec=nobody / /usr/local/src/forsaken-mail/bin/www &
 
-# 添加转发规则
+# 开启内核转发
+cat /proc/sys/net/ipv4/ip_forward
+echo "net.ipv4.ip_forward = 1" >> /etc/sysctl.conf
+sysctl -p
 
+# 添加转发规则
+iptables -t nat -A PREROUTING -p tcp --dport 25 -j REDIRECT --to-port 3025
+
+# 保存转发规则
+iptables-save
 ```
 
 现在可以通过转发的形式正常收到邮件了。
